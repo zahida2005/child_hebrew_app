@@ -88,7 +88,7 @@ void main() {
   });
 
   testWidgets(
-    'Bravo requires >=90% letter fill across all parts and only triggers after finger lifts',
+    'Bravo requires >=85% letter fill across all parts and only triggers after finger lifts',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 500);
       tester.view.devicePixelRatio = 1.0;
@@ -117,7 +117,7 @@ void main() {
             ),
           ),
         );
-        await Future<void>.delayed(const Duration(milliseconds: 120));
+        await Future<void>.delayed(const Duration(milliseconds: 300));
       });
       await tester.pump();
 

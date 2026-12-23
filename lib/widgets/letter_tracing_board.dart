@@ -38,9 +38,9 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     with SingleTickerProviderStateMixin {
   static const int _gridSize = 80;
   static const int _tileDivisions = 10; // 10x10 spatial zones (8x8 cells each)
-  static const double _minOverallFill = 0.90;
-  static const double _minComponentFill = 0.88;
-  static const double _minCheckpointFill = 0.72;
+  static const double _minOverallFill = 0.85;
+  static const double _minComponentFill = 0.80;
+  static const double _minCheckpointFill = 0.68;
 
   static const List<Color> _crayonColors = [
     Color(0xFFE53935), // Red
