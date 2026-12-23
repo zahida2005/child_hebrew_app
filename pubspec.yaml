@@ -1,0 +1,42 @@
+name: alef_bet_kids
+description: "גַּן הָאָלֶף־בֵּית — לוֹמְדִים וְכוֹתְבִים אוֹתִיּוֹת בְּעִבְרִית לִילָדִים"
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  audioplayers: ^6.8.1
+  shared_preferences: ^2.5.6
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/audio/letters/
+    - assets/audio/words/
+    - assets/audio/phrases/
+
+  fonts:
+    - family: HebrewPrint
+      fonts:
+        - asset: assets/fonts/Rubik-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Rubik-SemiBold.ttf
+          weight: 700
+    - family: HebrewCursive
+      fonts:
+        - asset: assets/fonts/PlaypenHebrew-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/PlaypenHebrew-Bold.ttf
+          weight: 700
