@@ -4,7 +4,7 @@ import '../data/hebrew_curriculum.dart';
 import 'sound_service.dart';
 
 const String kAppOwnerName = 'Zahi David';
-const String kAppVersionTag = '1.0.0';
+const String kAppVersionTag = '1.0.1';
 
 class BackgroundColorOption {
   final String labelNikud;
@@ -49,7 +49,7 @@ class AppStateController extends ChangeNotifier {
   final Set<String> _starredIds = <String>{};
   ScriptMode _scriptMode = ScriptMode.printScript;
   bool _isMuted = false;
-  int _bravoPercent = 85; // 50..95
+  int _bravoPercent = 85; // 20..95
   int _backgroundColorIndex = 0;
   int _defaultDrawColorIndex = 3; // Sky Blue default (-1 = Rainbow)
   VoiceProfile _voiceProfile = VoiceProfile.woman;
@@ -60,7 +60,7 @@ class AppStateController extends ChangeNotifier {
   bool get isMuted => _isMuted;
 
   int get bravoPercent => _bravoPercent;
-  double get bravoThreshold => (_bravoPercent / 100.0).clamp(0.50, 0.95);
+  double get bravoThreshold => (_bravoPercent / 100.0).clamp(0.20, 0.95);
 
   int get backgroundColorIndex => _backgroundColorIndex;
   Color get backgroundColor =>
@@ -89,7 +89,7 @@ class AppStateController extends ChangeNotifier {
           : ScriptMode.printScript;
 
       _isMuted = prefs.getBool(_kMutedKey) ?? false;
-      _bravoPercent = (prefs.getInt(_kBravoPercentKey) ?? 85).clamp(50, 95);
+      _bravoPercent = (prefs.getInt(_kBravoPercentKey) ?? 85).clamp(20, 95);
       _backgroundColorIndex = (prefs.getInt(_kBgColorIndexKey) ?? 0).clamp(
         0,
         kBackgroundOptions.length - 1,
@@ -131,7 +131,7 @@ class AppStateController extends ChangeNotifier {
   }
 
   Future<void> setBravoPercent(int percent) async {
-    final clamped = percent.clamp(50, 95);
+    final clamped = percent.clamp(20, 95);
     if (_bravoPercent == clamped) return;
     _bravoPercent = clamped;
     notifyListeners();

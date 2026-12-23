@@ -66,7 +66,7 @@ class SettingsScreen extends StatelessWidget {
                       Row(
                         children: [
                           IconButton.filledTonal(
-                            onPressed: appState.bravoPercent <= 50
+                            onPressed: appState.bravoPercent <= 20
                                 ? null
                                 : () => appState.setBravoPercent(
                                       appState.bravoPercent - 5,
@@ -77,9 +77,9 @@ class SettingsScreen extends StatelessWidget {
                             child: Slider(
                               key: const Key('bravo_threshold_slider'),
                               value: appState.bravoPercent.toDouble(),
-                              min: 50,
+                              min: 20,
                               max: 95,
-                              divisions: 45,
+                              divisions: 75,
                               activeColor: const Color(0xFFFF8F00),
                               label: '${appState.bravoPercent}%',
                               onChanged: (v) =>
@@ -102,7 +102,7 @@ class SettingsScreen extends StatelessWidget {
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Text(
-                              '50% (קַל לִילָדִים קְטַנִּים)',
+                              '20% (קַל מְאוֹד)',
                               style: TextStyle(
                                 fontFamily: 'HebrewPrint',
                                 fontSize: 12,
@@ -110,7 +110,7 @@ class SettingsScreen extends StatelessWidget {
                               ),
                             ),
                             Text(
-                              '95% (מְדֻיָּק מְאוֹד)',
+                              '95% (מִלּוּי מָלֵא)',
                               style: TextStyle(
                                 fontFamily: 'HebrewPrint',
                                 fontSize: 12,
@@ -597,15 +597,18 @@ class _ScriptChoiceCard extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 4),
-            Text(
-              '$title ($subtitle)',
-              style: TextStyle(
-                fontFamily: 'HebrewPrint',
-                fontWeight: FontWeight.w700,
-                fontSize: 14.5,
-                color: selected
-                    ? const Color(0xFF0D47A1)
-                    : const Color(0xFF546E7A),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                '$title ($subtitle)',
+                style: TextStyle(
+                  fontFamily: 'HebrewPrint',
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14.5,
+                  color: selected
+                      ? const Color(0xFF0D47A1)
+                      : const Color(0xFF546E7A),
+                ),
               ),
             ),
           ],

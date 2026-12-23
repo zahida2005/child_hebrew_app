@@ -63,6 +63,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   final Set<int> _coveredCells = <int>{};
   double _drawnLength = 0.0;
+  double _rawOverallFill = 0.0;
   double _coverage = 0.0;
   bool _readyToCelebrate = false;
   bool _celebratedThisRound = false;
@@ -115,9 +116,9 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
   }
 
   double _brushWidthForBoard(Size size) {
-    if (size.width <= 0 || size.height <= 0) return 28.0;
+    if (size.width <= 0 || size.height <= 0) return 26.0;
     final shortest = min(size.width, size.height);
-    return (shortest * 0.095).clamp(24.0, 44.0);
+    return (shortest * 0.082).clamp(22.0, 38.0);
   }
 
   void _clearBoard({bool rebuildMask = false}) {
@@ -126,6 +127,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       _activeStroke = null;
       _coveredCells.clear();
       _drawnLength = 0.0;
+      _rawOverallFill = 0.0;
       _coverage = 0.0;
       _readyToCelebrate = false;
       _celebratedThisRound = false;
@@ -376,64 +378,72 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   void _evaluateCompletion({required bool fingerLifted}) {
     if (_glyphMaskCells.isEmpty) {
+      _rawOverallFill = 0.0;
       _coverage = 0.0;
       _readyToCelebrate = false;
       return;
     }
 
-    final minOverallFill = widget.bravoFillThreshold.clamp(0.50, 0.95);
-    final minComponentFill = (minOverallFill - 0.05).clamp(0.45, 0.92);
-    final minCheckpointFill = (minOverallFill - 0.17).clamp(0.35, 0.80);
+    final minOverallFill = widget.bravoFillThreshold.clamp(0.20, 0.95);
 
-    // 1. Overall visual glyph fill
+    // 1. Primary metric: Overall visual glyph pixel fill
     final overallFill = _coveredCells.length / _glyphMaskCells.length;
+    _rawOverallFill = overallFill;
     final overallProgress = (overallFill / minOverallFill).clamp(0.0, 1.0);
 
-    // 2. Per-connected-component fill (all detached parts of ה, ק, cursive א)
-    double lowestCompProgress = 1.0;
-    bool allComponentsFilled = true;
-    for (final comp in _components) {
-      int hit = 0;
-      for (final c in comp) {
-        if (_coveredCells.contains(c)) hit++;
-      }
-      final ratio = hit / comp.length;
-      if (ratio < minComponentFill) {
-        allComponentsFilled = false;
-      }
-      final prog = (ratio / minComponentFill).clamp(0.0, 1.0);
-      if (prog < lowestCompProgress) lowestCompProgress = prog;
-    }
-
-    // 3. Spatial checkpoint zones (every arm, leg, prong, top & bottom tip)
-    int passedCheckpoints = 0;
-    for (final cp in _checkpoints) {
-      int hit = 0;
-      for (final c in cp) {
-        if (_coveredCells.contains(c)) hit++;
-      }
-      if ((hit / cp.length) >= minCheckpointFill) {
-        passedCheckpoints++;
-      }
-    }
-    final bool allCheckpointsFilled =
-        _checkpoints.isNotEmpty && passedCheckpoints == _checkpoints.length;
-    final double checkpointProgress = _checkpoints.isEmpty
-        ? 1.0
-        : passedCheckpoints / _checkpoints.length;
-
-    // 4. Stroke travel length check (prevents a single tap on small letters like י)
+    // 2. Proportional stroke travel length check (prevents accidental single dot tap)
+    final requiredLen =
+        _minRequiredStrokeLength * (minOverallFill / 0.85).clamp(0.25, 1.05);
     final double lengthProgress =
-        (_drawnLength / _minRequiredStrokeLength).clamp(0.0, 1.0);
+        (_drawnLength / requiredLen).clamp(0.0, 1.0);
+
+    // 3. Only enforce strict multi-component & all-branch checkpoints at high settings (>= 80%)
+    bool allComponentsFilled = true;
+    double lowestCompProgress = 1.0;
+    bool checkpointsSatisfied = true;
+    double checkpointProgress = 1.0;
+
+    if (minOverallFill >= 0.80) {
+      final minComponentFill = (minOverallFill - 0.08).clamp(0.65, 0.86);
+      for (final comp in _components) {
+        int hit = 0;
+        for (final c in comp) {
+          if (_coveredCells.contains(c)) hit++;
+        }
+        final ratio = hit / comp.length;
+        if (ratio < minComponentFill) {
+          allComponentsFilled = false;
+        }
+        final prog = (ratio / minComponentFill).clamp(0.0, 1.0);
+        if (prog < lowestCompProgress) lowestCompProgress = prog;
+      }
+
+      if (_checkpoints.isNotEmpty) {
+        final minCheckpointFill = (minOverallFill - 0.20).clamp(0.55, 0.74);
+        int passedCheckpoints = 0;
+        for (final cp in _checkpoints) {
+          int hit = 0;
+          for (final c in cp) {
+            if (_coveredCells.contains(c)) hit++;
+          }
+          if ((hit / cp.length) >= minCheckpointFill) {
+            passedCheckpoints++;
+          }
+        }
+        final requiredCpRatio = minOverallFill >= 0.85 ? 1.0 : 0.88;
+        final actualCpRatio = passedCheckpoints / _checkpoints.length;
+        checkpointsSatisfied = actualCpRatio >= requiredCpRatio;
+        checkpointProgress = (actualCpRatio / requiredCpRatio).clamp(0.0, 1.0);
+      }
+    }
 
     final bool allCriteriaMet = overallFill >= minOverallFill &&
         allComponentsFilled &&
-        allCheckpointsFilled &&
-        _drawnLength >= _minRequiredStrokeLength;
+        checkpointsSatisfied &&
+        _drawnLength >= requiredLen;
 
     _readyToCelebrate = allCriteriaMet;
 
-    // Honest progress bar reflecting whichever part is still missing
     final rawProgress = min(
       min(overallProgress, lowestCompProgress),
       min(checkpointProgress, lengthProgress),
@@ -629,11 +639,11 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 Text(
                                   _celebratedThisRound
                                       ? 'כָּל הַכָּבוֹד! ⭐'
-                                      : 'מַלְּאוּ אֶת כָּל הָאוֹת!',
+                                      : 'מִלּוּי: ${(_rawOverallFill * 100).round()}% / ${(widget.bravoFillThreshold * 100).round()}%',
                                   style: TextStyle(
                                     fontFamily: 'HebrewPrint',
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 14,
+                                    fontSize: 13.5,
                                     color: _celebratedThisRound
                                         ? const Color(0xFFE65100)
                                         : const Color(0xFF455A64),

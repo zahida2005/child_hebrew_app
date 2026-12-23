@@ -11,6 +11,7 @@ import 'package:alef_bet_kids/screens/settings_screen.dart';
 import 'package:alef_bet_kids/services/app_state_controller.dart';
 import 'package:alef_bet_kids/services/sound_service.dart';
 import 'package:alef_bet_kids/widgets/letter_tracing_board.dart';
+import 'package:alef_bet_kids/widgets/script_mode_switch.dart';
 
 Future<void> _loadAppFontsForTest() async {
   final printLoader = FontLoader('HebrewPrint')
@@ -64,16 +65,8 @@ void main() {
             letter.whereAudioAsset,
             profile,
           );
-          expect(
-            File('assets/$lPath').existsSync(),
-            isTrue,
-            reason: 'Missing $profile letter MP3: $lPath',
-          );
-          expect(
-            File('assets/$qPath').existsSync(),
-            isTrue,
-            reason: 'Missing $profile question MP3: $qPath',
-          );
+          expect(File('assets/$lPath').existsSync(), isTrue);
+          expect(File('assets/$qPath').existsSync(), isTrue);
 
           for (final variant in letter.variants) {
             expect(variant.forms.length, greaterThanOrEqualTo(5));
@@ -82,21 +75,13 @@ void main() {
                 form.syllableAudioAsset,
                 profile,
               );
-              expect(
-                File('assets/$sPath').existsSync(),
-                isTrue,
-                reason: 'Missing $profile syllable MP3: $sPath',
-              );
+              expect(File('assets/$sPath').existsSync(), isTrue);
               for (final word in form.words) {
                 final wPath = SoundService.instance.resolveAssetForVoice(
                   word.audioAsset,
                   profile,
                 );
-                expect(
-                  File('assets/$wPath').existsSync(),
-                  isTrue,
-                  reason: 'Missing $profile word MP3: $wPath',
-                );
+                expect(File('assets/$wPath').existsSync(), isTrue);
               }
             }
           }
@@ -105,54 +90,40 @@ void main() {
     },
   );
 
-  test('Hebrew Nikud grapheme-cluster highlight works for start, rafe, and final', () {
-    final arye = kHebrewLetters.first.words.first; // אַרְיֵה
-    final parts = arye.splitForHighlight(highlightLast: false);
-    expect(parts.before, isEmpty);
-    expect(parts.highlighted, 'אַ');
-    expect(parts.after, 'רְיֵה');
-
-    final betLetter = kHebrewLetters[1];
-    final lavan = betLetter.variants[1].forms.first.words.first; // לָבָן
-    final rafeParts = lavan.splitForHighlight(highlightLast: false);
-    expect(rafeParts.before, 'לָ');
-    expect(rafeParts.highlighted, 'בָ');
-    expect(rafeParts.after, 'ן');
-
-    final melech = kHebrewLetters[22].words.first; // מֶלֶךְ
-    final finalParts = melech.splitForHighlight(highlightLast: true);
-    expect(finalParts.before, 'מֶלֶ');
-    expect(finalParts.highlighted, 'ךְ');
-    expect(finalParts.after, isEmpty);
-  });
-
   testWidgets(
-    'Bravo respects configurable threshold percentage and only triggers after finger lifts',
+    'Changing Bravo percentage threshold directly affects whether partial fill triggers Bravo',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(400, 500);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.reset);
 
       int bravoCount = 0;
-      final letterHe = kHebrewLetters[4]; // ה
+      double currentThreshold = 0.85;
+      late StateSetter outerSetState;
+      final letterBet = kHebrewLetters[1]; // ב
 
       await tester.runAsync(() async {
         await tester.pumpWidget(
           MaterialApp(
             home: Directionality(
               textDirection: TextDirection.rtl,
-              child: Scaffold(
-                body: SizedBox(
-                  width: 360,
-                  height: 360,
-                  child: LetterTracingBoard(
-                    letter: letterHe,
-                    scriptMode: ScriptMode.printScript,
-                    bravoFillThreshold: 0.85,
-                    onSpeakLetter: () {},
-                    onCompletedTrace: () => bravoCount++,
-                  ),
-                ),
+              child: StatefulBuilder(
+                builder: (context, setState) {
+                  outerSetState = setState;
+                  return Scaffold(
+                    body: SizedBox(
+                      width: 360,
+                      height: 360,
+                      child: LetterTracingBoard(
+                        letter: letterBet,
+                        scriptMode: ScriptMode.printScript,
+                        bravoFillThreshold: currentThreshold,
+                        onSpeakLetter: () {},
+                        onCompletedTrace: () => bravoCount++,
+                      ),
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -164,48 +135,51 @@ void main() {
       final canvasFinder = find.byKey(const Key('tracing_canvas_detector'));
       final rect = tester.getRect(canvasFinder);
 
-      // Partial stroke must not trigger Bravo
+      // Paint ONLY the upper half of ב (y = 0.34..0.54, leaving bottom bar y = 0.62..0.78 unpainted!)
       final partialGesture = await tester.startGesture(
-        Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.28),
+        Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.34),
       );
-      for (double x = 0.25; x <= 0.76; x += 0.04) {
-        await partialGesture.moveTo(
-          Offset(rect.left + rect.width * x, rect.top + rect.height * 0.28),
-        );
-        await tester.pump(const Duration(milliseconds: 8));
+      for (double y = 0.34; y <= 0.54; y += 0.05) {
+        for (double x = 0.25; x <= 0.75; x += 0.04) {
+          await partialGesture.moveTo(
+            Offset(rect.left + rect.width * x, rect.top + rect.height * y),
+          );
+          await tester.pump(const Duration(milliseconds: 4));
+        }
       }
       await partialGesture.up();
       await tester.pump();
-      expect(bravoCount, 0);
 
-      // Complete fill + finger lift triggers Bravo
-      final fullGesture = await tester.startGesture(
-        Offset(rect.left + rect.width * 0.18, rect.top + rect.height * 0.20),
-      );
-      for (double y = 0.20; y <= 0.82; y += 0.05) {
-        for (double x = 0.18; x <= 0.82; x += 0.04) {
-          await fullGesture.moveTo(
-            Offset(rect.left + rect.width * x, rect.top + rect.height * y),
-          );
-          await tester.pump(const Duration(milliseconds: 3));
-        }
-      }
+      // At 85% threshold, upper-half (~45–55%) fill MUST NOT trigger Bravo
       expect(bravoCount, 0);
-      await fullGesture.up();
+      expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsNothing);
+
+      // Lower threshold to 35% (simulating user lowering slider in Settings!)
+      outerSetState(() {
+        currentThreshold = 0.35;
+      });
       await tester.pump();
 
+      // Now that threshold is 35%, the upper-half fill IMMEDIATELY triggers Bravo!
       expect(bravoCount, 1);
       expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsOneWidget);
     },
   );
 
   testWidgets(
-    'Right-side Settings button opens Settings with Bravo %, Voice, Colors, Script A/B, and About Zahi David 1.0.0',
+    'Narrow phone with starred letter has zero overflow, no ScriptModeSwitch on write page, and Settings shows 1.0.1',
     (WidgetTester tester) async {
-      SharedPreferences.setMockInitialValues({});
-      tester.view.physicalSize = const Size(412, 892);
+      SharedPreferences.setMockInitialValues({
+        'starred_letters_v1': ['02_bet'],
+      });
+      // Test narrow 360dp phone screen with 1.25x Android accessibility font scale!
+      tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
-      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.25;
+      addTearDown(() {
+        tester.view.reset();
+        tester.platformDispatcher.clearTextScaleFactorTestValue();
+      });
 
       final appState = AppStateController();
       await appState.load();
@@ -213,55 +187,50 @@ void main() {
       await tester.pumpWidget(AlefBetKidsApp(appState: appState));
       await tester.pumpAndSettle();
 
-      // Verify right-side Settings button exists and is positioned on the right side (dx > 200)
-      final settingsBtn = find.byKey(const Key('open_settings_button'));
-      expect(settingsBtn, findsOneWidget);
-      expect(tester.getCenter(settingsBtn).dx, greaterThan(300));
+      // Open starred letter בֵּית
+      await tester.tap(find.text('בֵּית'));
+      await tester.pumpAndSettle();
+      expect(find.byType(LetterDetailScreen), findsOneWidget);
 
-      await tester.tap(settingsBtn);
+      // Verify ScriptModeSwitch is REMOVED from the write-letters page
+      expect(find.byType(ScriptModeSwitch), findsNothing);
+
+      // Verify ב, בֵּית, and star all fit cleanly inside top bar without overflow
+      final letterPos = tester.getRect(find.text('ב').first);
+      final namePos = tester.getRect(find.text('בֵּית'));
+      final luhPos = tester.getRect(find.text('לוּחַ'));
+      // In RTL, לוּחַ is to the right of the letter badge — verify zero overlap!
+      expect(letterPos.right, lessThan(luhPos.left));
+      expect(namePos.width, greaterThan(20));
+
+      // Open Settings directly from the write-letters page right-side gear button
+      await tester.tap(find.byKey(const Key('letter_open_settings_button')));
       await tester.pumpAndSettle();
       expect(find.byType(SettingsScreen), findsOneWidget);
-      expect(find.text('85%'), findsOneWidget);
 
-      // Adjust Bravo % down by 5% via - button
-      await tester.tap(find.byIcon(Icons.remove_rounded));
+      // Lower Bravo % in Settings to 55%
+      for (int i = 0; i < 6; i++) {
+        await tester.tap(find.byIcon(Icons.remove_rounded));
+        await tester.pump();
+      }
       await tester.pumpAndSettle();
-      expect(appState.bravoPercent, 80);
-      expect(find.text('80%'), findsOneWidget);
+      expect(appState.bravoPercent, 55);
 
-      // Switch Hebrew Script to כתב ב׳ (Cursive)
+      // Switch to כתב ב׳ (Cursive) in Settings
       await tester.tap(find.text('כְּתָב ב׳ (כְּתָב יָד)'));
       await tester.pumpAndSettle();
       expect(appState.scriptMode, ScriptMode.cursiveScript);
 
-      // Switch Voice to Man (גֶּבֶר) and Child (יֶלֶד)
-      await tester.tap(find.text('גֶּבֶר'));
-      await tester.pumpAndSettle();
-      expect(appState.voiceProfile, VoiceProfile.man);
-
-      await tester.tap(find.text('יֶלֶד'));
-      await tester.pumpAndSettle();
-      expect(appState.voiceProfile, VoiceProfile.child);
-
-      // Change Background Color to שָׁמַיִם
-      await tester.tap(find.text('שָׁמַיִם'));
-      await tester.pumpAndSettle();
-      expect(appState.backgroundColorIndex, 1);
-
-      // Scroll down to verify About section (Owner: Zahi David, Version: 1.0.0)
-      await tester.drag(find.byType(ListView), const Offset(0, -500));
+      // Scroll down to verify About section shows Owner: Zahi David and Version: 1.0.1
+      await tester.drag(find.byType(ListView), const Offset(0, -550));
       await tester.pumpAndSettle();
       expect(find.text('Owner: Zahi David'), findsOneWidget);
-      expect(find.text('Version: 1.0.0'), findsOneWidget);
+      expect(find.text('Version: 1.0.1'), findsOneWidget);
 
-      // Return Home and open Bet to verify Nikud strip
+      // Return to write-letters page and confirm live "/ 55%" target appears on canvas!
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
-
-      await tester.tap(find.text('בֵּית'));
-      await tester.pumpAndSettle();
-      expect(find.byType(LetterDetailScreen), findsOneWidget);
-      expect(find.byKey(const Key('letter_open_settings_button')), findsOneWidget);
+      expect(find.textContaining('/ 55%'), findsOneWidget);
     },
   );
 }

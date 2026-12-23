@@ -3,7 +3,6 @@ import '../data/hebrew_curriculum.dart';
 import '../services/app_state_controller.dart';
 import '../services/sound_service.dart';
 import '../widgets/letter_tracing_board.dart';
-import '../widgets/script_mode_switch.dart';
 import '../widgets/word_cards_strip.dart';
 import 'settings_screen.dart';
 
@@ -66,7 +65,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: Column(
                 children: [
-                  // Top Bar: Right-side Settings + Back Home + Letter Name Badge + Print/Cursive Switch
+                  // Top Bar: Right-side Settings + Back Home + Spacious Overflow-Proof Letter & Star Badge
                   Row(
                     children: [
                       // Right-side Settings Button
@@ -88,17 +87,17 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           child: const Tooltip(
                             message: 'הַגְדָּרוֹת',
                             child: Padding(
-                              padding: EdgeInsets.all(8.0),
+                              padding: EdgeInsets.all(9.0),
                               child: Icon(
                                 Icons.settings_rounded,
                                 color: Color(0xFFE65100),
-                                size: 22,
+                                size: 23,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       // Home Button
                       Material(
                         color: Colors.white,
@@ -109,7 +108,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           onTap: () => Navigator.of(context).pop(),
                           child: const Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: 9,
+                              horizontal: 11,
                               vertical: 8,
                             ),
                             child: Row(
@@ -126,7 +125,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                                   style: TextStyle(
                                     fontFamily: 'HebrewPrint',
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 14.5,
+                                    fontSize: 15,
                                     color: Color(0xFF4E342E),
                                   ),
                                 ),
@@ -135,74 +134,69 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 10),
 
-                      // Tappable Letter Badge & Name (speaks on tap)
+                      // Tappable Letter Badge, Vocalized Name & Earned Star (overflow-proof)
                       Expanded(
                         child: GestureDetector(
                           onTap: () => SoundService.instance.playLetter(letter),
                           child: Container(
+                            height: 44,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
+                              horizontal: 14,
+                              vertical: 4,
                             ),
                             decoration: BoxDecoration(
                               color: letter.accentColor.withValues(alpha: 0.13),
-                              borderRadius: BorderRadius.circular(18),
+                              borderRadius: BorderRadius.circular(20),
                               border: Border.all(
                                 color: letter.accentColor.withValues(
-                                  alpha: 0.4,
+                                  alpha: 0.42,
                                 ),
+                                width: 1.5,
                               ),
                             ),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text(
-                                  letter.letter,
-                                  style: TextStyle(
-                                    fontFamily: scriptMode.fontFamily,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 28,
-                                    height: 1.0,
-                                    color: letter.accentColor,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Flexible(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      letter.nameNikud,
-                                      style: const TextStyle(
-                                        fontFamily: 'HebrewPrint',
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 20,
-                                        color: Color(0xFF263238),
-                                      ),
+                            clipBehavior: Clip.hardEdge,
+                            alignment: Alignment.center,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    letter.letter,
+                                    style: TextStyle(
+                                      fontFamily: scriptMode.fontFamily,
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 28,
+                                      height: 1.05,
+                                      color: letter.accentColor,
                                     ),
                                   ),
-                                ),
-                                if (isStarred) ...[
-                                  const SizedBox(width: 4),
-                                  const Icon(
-                                    Icons.star_rounded,
-                                    color: Color(0xFFFFB300),
-                                    size: 22,
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    letter.nameNikud,
+                                    style: const TextStyle(
+                                      fontFamily: 'HebrewPrint',
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 20,
+                                      color: Color(0xFF263238),
+                                    ),
                                   ),
+                                  if (isStarred) ...[
+                                    const SizedBox(width: 6),
+                                    const Icon(
+                                      Icons.star_rounded,
+                                      color: Color(0xFFFFB300),
+                                      size: 24,
+                                    ),
+                                  ],
                                 ],
-                              ],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-
-                      // Compact Print / Cursive Switch
-                      ScriptModeSwitch(
-                        mode: scriptMode,
-                        onChanged: widget.appState.setScriptMode,
-                        compact: true,
                       ),
                     ],
                   ),

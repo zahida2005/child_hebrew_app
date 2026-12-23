@@ -1,7 +1,7 @@
 name: alef_bet_kids
 description: "גַּן הָאָלֶף־בֵּית — לוֹמְדִים וְכוֹתְבִים אוֹתִיּוֹת בְּעִבְרִית לִילָדִים"
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.1+2
 
 environment:
   sdk: ^3.14.0

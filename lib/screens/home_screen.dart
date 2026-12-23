@@ -462,34 +462,36 @@ class _LetterGridTile extends StatelessWidget {
 
               // Center Big Letter & Name
               Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const SizedBox(height: 6),
-                    Text(
-                      letter.letter,
-                      style: TextStyle(
-                        fontFamily: scriptMode.fontFamily,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 48,
-                        height: 1.05,
-                        color: letter.accentColor,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        letter.nameNikud,
-                        style: const TextStyle(
-                          fontFamily: 'HebrewPrint',
-                          fontWeight: FontWeight.w700,
-                          fontSize: 15,
-                          color: Color(0xFF37474F),
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(
+                          letter.letter,
+                          style: TextStyle(
+                            fontFamily: scriptMode.fontFamily,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 46,
+                            height: 1.05,
+                            color: letter.accentColor,
+                          ),
                         ),
-                      ),
+                        const SizedBox(height: 2),
+                        Text(
+                          letter.nameNikud,
+                          style: const TextStyle(
+                            fontFamily: 'HebrewPrint',
+                            fontWeight: FontWeight.w700,
+                            fontSize: 15,
+                            color: Color(0xFF37474F),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
             ],
