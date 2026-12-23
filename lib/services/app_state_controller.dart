@@ -4,7 +4,7 @@ import '../data/hebrew_curriculum.dart';
 import 'sound_service.dart';
 
 const String kAppOwnerName = 'Zahi David';
-const String kAppVersionTag = '1.0.1';
+const String kAppVersionTag = '1.0.2';
 
 class BackgroundColorOption {
   final String labelNikud;

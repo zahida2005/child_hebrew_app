@@ -221,16 +221,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(appState.scriptMode, ScriptMode.cursiveScript);
 
-      // Scroll down to verify About section shows Owner: Zahi David and Version: 1.0.1
+      // Scroll down to verify About section shows Owner: Zahi David and Version: 1.0.2
       await tester.drag(find.byType(ListView), const Offset(0, -550));
       await tester.pumpAndSettle();
       expect(find.text('Owner: Zahi David'), findsOneWidget);
-      expect(find.text('Version: 1.0.1'), findsOneWidget);
+      expect(find.text('Version: 1.0.2'), findsOneWidget);
 
-      // Return to write-letters page and confirm live "/ 55%" target appears on canvas!
+      // Return to write-letters page and confirm live "(יַעַד: 55%)" target appears on canvas!
       await tester.tap(find.byIcon(Icons.arrow_back_rounded));
       await tester.pumpAndSettle();
-      expect(find.textContaining('/ 55%'), findsOneWidget);
+      expect(find.textContaining('יַעַד: 55%'), findsOneWidget);
     },
   );
 }

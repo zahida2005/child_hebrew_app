@@ -1,9 +1,7 @@
-import 'dart:collection';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../data/hebrew_curriculum.dart';
-
 import '../services/app_state_controller.dart';
 
 class DrawnPoint {
@@ -43,7 +41,6 @@ class LetterTracingBoard extends StatefulWidget {
 class _LetterTracingBoardState extends State<LetterTracingBoard>
     with SingleTickerProviderStateMixin {
   static const int _gridSize = 80;
-  static const int _tileDivisions = 10; // 10x10 spatial zones (8x8 cells each)
 
   static const List<Color> _crayonColors = kDrawingCrayonColors;
 
@@ -57,9 +54,6 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   Size _lastBoardSize = Size.zero;
   Set<int> _glyphMaskCells = <int>{};
-  List<Set<int>> _components = const [];
-  List<Set<int>> _checkpoints = const [];
-  double _minRequiredStrokeLength = 40.0;
 
   final Set<int> _coveredCells = <int>{};
   double _drawnLength = 0.0;
@@ -133,8 +127,6 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       _celebratedThisRound = false;
       if (rebuildMask) {
         _glyphMaskCells = <int>{};
-        _components = const [];
-        _checkpoints = const [];
       }
     });
     if (rebuildMask && _lastBoardSize != Size.zero) {
@@ -197,107 +189,25 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
       final bytes = byteData.buffer.asUint8List();
       final Set<int> mask = <int>{};
-      int minX = _gridSize, maxX = 0, minY = _gridSize, maxY = 0;
 
       for (int y = 0; y < _gridSize; y++) {
         for (int x = 0; x < _gridSize; x++) {
           final alpha = bytes[(y * _gridSize + x) * 4 + 3];
-          // Use solid glyph interior threshold so anti-aliased fringe is ignored
           if (alpha >= 115) {
             mask.add(y * _gridSize + x);
-            if (x < minX) minX = x;
-            if (x > maxX) maxX = x;
-            if (y < minY) minY = y;
-            if (y > maxY) maxY = y;
           }
         }
       }
 
       if (mask.isNotEmpty) {
-        final components = _extractConnectedComponents(mask);
-        final checkpoints = _extractSpatialCheckpoints(mask);
-        final spanX = ((maxX - minX + 1) / _gridSize) * boardSize.width;
-        final spanY = ((maxY - minY + 1) / _gridSize) * boardSize.height;
-        final minStrokeLen = max(36.0, max(spanX, spanY) * 0.72);
-
         setState(() {
           _glyphMaskCells = mask;
-          _components = components;
-          _checkpoints = checkpoints;
-          _minRequiredStrokeLength = minStrokeLen;
           _recalculateCoverageFromStrokes();
         });
       }
     } catch (_) {
       // Headless widget tests without rasterizer keep empty mask safely.
     }
-  }
-
-  /// Finds disconnected strokes of multi-part Hebrew letters (e.g., ה, ק, cursive א)
-  /// so every detached part must be filled before Bravo triggers.
-  static List<Set<int>> _extractConnectedComponents(Set<int> mask) {
-    final visited = <int>{};
-    final rawComponents = <Set<int>>[];
-
-    for (final start in mask) {
-      if (visited.contains(start)) continue;
-      final comp = <int>{};
-      final queue = Queue<int>()..add(start);
-      visited.add(start);
-
-      while (queue.isNotEmpty) {
-        final cell = queue.removeFirst();
-        comp.add(cell);
-        final cx = cell % _gridSize;
-        final cy = cell ~/ _gridSize;
-        for (int dy = -1; dy <= 1; dy++) {
-          for (int dx = -1; dx <= 1; dx++) {
-            if (dx == 0 && dy == 0) continue;
-            final nx = cx + dx;
-            final ny = cy + dy;
-            if (nx >= 0 && nx < _gridSize && ny >= 0 && ny < _gridSize) {
-              final neighbor = ny * _gridSize + nx;
-              if (mask.contains(neighbor) && visited.add(neighbor)) {
-                queue.add(neighbor);
-              }
-            }
-          }
-        }
-      }
-      if (comp.length >= 6) {
-        rawComponents.add(comp);
-      }
-    }
-    return rawComponents.isEmpty ? [mask] : rawComponents;
-  }
-
-  /// Partitions the glyph mask into 10x10 spatial checkpoint zones so every
-  /// branch, leg, prong, and extremity of a letter (e.g. arms/legs of א,
-  /// 3 prongs of ש, bottom tip of ו/ך/ן) must be painted.
-  static List<Set<int>> _extractSpatialCheckpoints(Set<int> mask) {
-    const int tileStep = _gridSize ~/ _tileDivisions; // 8 cells
-    final Map<int, Set<int>> buckets = {};
-
-    for (final cell in mask) {
-      final x = cell % _gridSize;
-      final y = cell ~/ _gridSize;
-      final tx = (x ~/ tileStep).clamp(0, _tileDivisions - 1);
-      final ty = (y ~/ tileStep).clamp(0, _tileDivisions - 1);
-      final key = ty * _tileDivisions + tx;
-      (buckets[key] ??= <int>{}).add(cell);
-    }
-
-    if (buckets.isEmpty) return [mask];
-    int largestTile = 0;
-    for (final b in buckets.values) {
-      if (b.length > largestTile) largestTile = b.length;
-    }
-    // Keep tiles that hold a meaningful piece of a stroke/tip, ignoring 1-4px grazing edges
-    final minCellsForCheckpoint = max(8, (largestTile * 0.22).round());
-    final filtered = buckets.values
-        .where((b) => b.length >= minCellsForCheckpoint)
-        .toList();
-    return filtered.isEmpty ? buckets.values.toList() : filtered;
   }
 
   void _stampPointOnGrid(Offset localPos, Size boardSize, double brushWidth) {
@@ -376,6 +286,12 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     _evaluateCompletion(fingerLifted: _activeStroke == null);
   }
 
+  int get _targetPercent =>
+      (widget.bravoFillThreshold * 100).round().clamp(20, 95);
+
+  int get _currentFillPercent =>
+      (_rawOverallFill * 100).floor().clamp(0, 100);
+
   void _evaluateCompletion({required bool fingerLifted}) {
     if (_glyphMaskCells.isEmpty) {
       _rawOverallFill = 0.0;
@@ -384,73 +300,23 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       return;
     }
 
-    final minOverallFill = widget.bravoFillThreshold.clamp(0.20, 0.95);
-
-    // 1. Primary metric: Overall visual glyph pixel fill
-    final overallFill = _coveredCells.length / _glyphMaskCells.length;
+    final int targetPct = _targetPercent;
+    final double overallFill = _coveredCells.length / _glyphMaskCells.length;
     _rawOverallFill = overallFill;
-    final overallProgress = (overallFill / minOverallFill).clamp(0.0, 1.0);
+    final int currentPct = _currentFillPercent;
 
-    // 2. Proportional stroke travel length check (prevents accidental single dot tap)
-    final requiredLen =
-        _minRequiredStrokeLength * (minOverallFill / 0.85).clamp(0.25, 1.05);
-    final double lengthProgress =
-        (_drawnLength / requiredLen).clamp(0.0, 1.0);
+    // Prevent an accidental 1-pixel tap on tiny letters from counting as a stroke
+    final bool hasMinimalStroke = _drawnLength >= 18.0;
 
-    // 3. Only enforce strict multi-component & all-branch checkpoints at high settings (>= 80%)
-    bool allComponentsFilled = true;
-    double lowestCompProgress = 1.0;
-    bool checkpointsSatisfied = true;
-    double checkpointProgress = 1.0;
-
-    if (minOverallFill >= 0.80) {
-      final minComponentFill = (minOverallFill - 0.08).clamp(0.65, 0.86);
-      for (final comp in _components) {
-        int hit = 0;
-        for (final c in comp) {
-          if (_coveredCells.contains(c)) hit++;
-        }
-        final ratio = hit / comp.length;
-        if (ratio < minComponentFill) {
-          allComponentsFilled = false;
-        }
-        final prog = (ratio / minComponentFill).clamp(0.0, 1.0);
-        if (prog < lowestCompProgress) lowestCompProgress = prog;
-      }
-
-      if (_checkpoints.isNotEmpty) {
-        final minCheckpointFill = (minOverallFill - 0.20).clamp(0.55, 0.74);
-        int passedCheckpoints = 0;
-        for (final cp in _checkpoints) {
-          int hit = 0;
-          for (final c in cp) {
-            if (_coveredCells.contains(c)) hit++;
-          }
-          if ((hit / cp.length) >= minCheckpointFill) {
-            passedCheckpoints++;
-          }
-        }
-        final requiredCpRatio = minOverallFill >= 0.85 ? 1.0 : 0.88;
-        final actualCpRatio = passedCheckpoints / _checkpoints.length;
-        checkpointsSatisfied = actualCpRatio >= requiredCpRatio;
-        checkpointProgress = (actualCpRatio / requiredCpRatio).clamp(0.0, 1.0);
-      }
-    }
-
-    final bool allCriteriaMet = overallFill >= minOverallFill &&
-        allComponentsFilled &&
-        checkpointsSatisfied &&
-        _drawnLength >= requiredLen;
+    // Single, transparent rule: if displayed fill% >= target%, it is a WIN!
+    final bool allCriteriaMet = currentPct >= targetPct && hasMinimalStroke;
 
     _readyToCelebrate = allCriteriaMet;
+    _coverage = allCriteriaMet
+        ? 1.0
+        : (overallFill / (targetPct / 100.0)).clamp(0.0, 0.96);
 
-    final rawProgress = min(
-      min(overallProgress, lowestCompProgress),
-      min(checkpointProgress, lengthProgress),
-    );
-    _coverage = allCriteriaMet ? 1.0 : min(0.95, rawProgress);
-
-    // Only trigger Bravo celebration AFTER the child lifts their finger!
+    // Trigger Bravo celebration once the child lifts their finger (or threshold lowered in Settings)
     if (fingerLifted && !_celebratedThisRound && _readyToCelebrate) {
       _triggerCelebration();
     }
@@ -639,7 +505,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 Text(
                                   _celebratedThisRound
                                       ? 'כָּל הַכָּבוֹד! ⭐'
-                                      : 'מִלּוּי: ${(_rawOverallFill * 100).round()}% / ${(widget.bravoFillThreshold * 100).round()}%',
+                                      : 'מִלּוּי: $_currentFillPercent% (יַעַד: $_targetPercent%)',
                                   style: TextStyle(
                                     fontFamily: 'HebrewPrint',
                                     fontWeight: FontWeight.w700,
