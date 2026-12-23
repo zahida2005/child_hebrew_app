@@ -3,6 +3,7 @@ import '../data/hebrew_curriculum.dart';
 import '../services/app_state_controller.dart';
 import 'find_letter_game_screen.dart';
 import 'letter_detail_screen.dart';
+import 'settings_screen.dart';
 import '../widgets/script_mode_switch.dart';
 
 class HomeScreen extends StatelessWidget {
@@ -21,7 +22,7 @@ class HomeScreen extends StatelessWidget {
             kHebrewLetters.where((l) => l.isFinal).toList();
 
         return Scaffold(
-          backgroundColor: const Color(0xFFFFFBF0),
+          backgroundColor: appState.backgroundColor,
           body: SafeArea(
             child: Column(
               children: [
@@ -49,6 +50,36 @@ class HomeScreen extends StatelessWidget {
                     children: [
                       Row(
                         children: [
+                          // Right-side Settings button (first item in RTL Row = rightmost side)
+                          Material(
+                            color: Colors.white,
+                            shape: const CircleBorder(),
+                            elevation: 2,
+                            child: InkWell(
+                              key: const Key('open_settings_button'),
+                              customBorder: const CircleBorder(),
+                              onTap: () {
+                                Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                    builder: (_) =>
+                                        SettingsScreen(appState: appState),
+                                  ),
+                                );
+                              },
+                              child: const Tooltip(
+                                message: 'הַגְדָּרוֹת',
+                                child: Padding(
+                                  padding: EdgeInsets.all(9.0),
+                                  child: Icon(
+                                    Icons.settings_rounded,
+                                    color: Color(0xFFE65100),
+                                    size: 24,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
                           Container(
                             padding: const EdgeInsets.all(8),
                             decoration: BoxDecoration(
@@ -66,7 +97,7 @@ class HomeScreen extends StatelessWidget {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           const Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,

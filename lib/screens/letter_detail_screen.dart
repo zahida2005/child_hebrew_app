@@ -5,6 +5,7 @@ import '../services/sound_service.dart';
 import '../widgets/letter_tracing_board.dart';
 import '../widgets/script_mode_switch.dart';
 import '../widgets/word_cards_strip.dart';
+import 'settings_screen.dart';
 
 class LetterDetailScreen extends StatefulWidget {
   final int initialIndex;
@@ -59,15 +60,45 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
         final isStarred = widget.appState.isStarred(letter.id);
 
         return Scaffold(
-          backgroundColor: const Color(0xFFFFFBF2),
+          backgroundColor: widget.appState.backgroundColor,
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
               child: Column(
                 children: [
-                  // Top Bar: Back Home + Letter Name Badge + Print/Cursive Switch
+                  // Top Bar: Right-side Settings + Back Home + Letter Name Badge + Print/Cursive Switch
                   Row(
                     children: [
+                      // Right-side Settings Button
+                      Material(
+                        color: Colors.white,
+                        shape: const CircleBorder(),
+                        elevation: 2,
+                        child: InkWell(
+                          key: const Key('letter_open_settings_button'),
+                          customBorder: const CircleBorder(),
+                          onTap: () {
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    SettingsScreen(appState: widget.appState),
+                              ),
+                            );
+                          },
+                          child: const Tooltip(
+                            message: 'הַגְדָּרוֹת',
+                            child: Padding(
+                              padding: EdgeInsets.all(8.0),
+                              child: Icon(
+                                Icons.settings_rounded,
+                                color: Color(0xFFE65100),
+                                size: 22,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
                       // Home Button
                       Material(
                         color: Colors.white,
@@ -78,7 +109,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           onTap: () => Navigator.of(context).pop(),
                           child: const Padding(
                             padding: EdgeInsets.symmetric(
-                              horizontal: 10,
+                              horizontal: 9,
                               vertical: 8,
                             ),
                             child: Row(
@@ -87,7 +118,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                                 Icon(
                                   Icons.home_rounded,
                                   color: Color(0xFFE65100),
-                                  size: 24,
+                                  size: 22,
                                 ),
                                 SizedBox(width: 4),
                                 Text(
@@ -95,7 +126,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                                   style: TextStyle(
                                     fontFamily: 'HebrewPrint',
                                     fontWeight: FontWeight.w700,
-                                    fontSize: 15,
+                                    fontSize: 14.5,
                                     color: Color(0xFF4E342E),
                                   ),
                                 ),
@@ -104,7 +135,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
 
                       // Tappable Letter Badge & Name (speaks on tap)
                       Expanded(
@@ -165,7 +196,7 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
 
                       // Compact Print / Cursive Switch
                       ScriptModeSwitch(
@@ -191,6 +222,10 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                                 child: LetterTracingBoard(
                                   letter: letter,
                                   scriptMode: scriptMode,
+                                  bravoFillThreshold:
+                                      widget.appState.bravoThreshold,
+                                  defaultDrawColorIndex:
+                                      widget.appState.defaultDrawColorIndex,
                                   onSpeakLetter: () =>
                                       SoundService.instance.playLetter(letter),
                                   onCompletedTrace: _handleTraceCompleted,
@@ -233,13 +268,17 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                           );
                         }
 
-                        // Portrait Phone Layout: Fixed Drawing Board + 3 Word Cards + Nav
+                        // Portrait Phone Layout: Fixed Drawing Board + Nikud & Word Cards + Nav
                         return Column(
                           children: [
                             Expanded(
                               child: LetterTracingBoard(
                                 letter: letter,
                                 scriptMode: scriptMode,
+                                bravoFillThreshold:
+                                    widget.appState.bravoThreshold,
+                                defaultDrawColorIndex:
+                                    widget.appState.defaultDrawColorIndex,
                                 onSpeakLetter: () =>
                                     SoundService.instance.playLetter(letter),
                                 onCompletedTrace: _handleTraceCompleted,

@@ -4,6 +4,8 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import '../data/hebrew_curriculum.dart';
 
+import '../services/app_state_controller.dart';
+
 class DrawnPoint {
   final Offset point;
   final Color color;
@@ -21,6 +23,8 @@ class LetterTracingBoard extends StatefulWidget {
   final ScriptMode scriptMode;
   final VoidCallback onSpeakLetter;
   final VoidCallback onCompletedTrace;
+  final double bravoFillThreshold;
+  final int defaultDrawColorIndex;
 
   const LetterTracingBoard({
     super.key,
@@ -28,6 +32,8 @@ class LetterTracingBoard extends StatefulWidget {
     required this.scriptMode,
     required this.onSpeakLetter,
     required this.onCompletedTrace,
+    this.bravoFillThreshold = 0.85,
+    this.defaultDrawColorIndex = 3,
   });
 
   @override
@@ -38,24 +44,14 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     with SingleTickerProviderStateMixin {
   static const int _gridSize = 80;
   static const int _tileDivisions = 10; // 10x10 spatial zones (8x8 cells each)
-  static const double _minOverallFill = 0.85;
-  static const double _minComponentFill = 0.80;
-  static const double _minCheckpointFill = 0.68;
 
-  static const List<Color> _crayonColors = [
-    Color(0xFFE53935), // Red
-    Color(0xFFFB8C00), // Orange
-    Color(0xFF43A047), // Green
-    Color(0xFF1E88E5), // Blue
-    Color(0xFF8E24AA), // Purple
-    Color(0xFFD81B60), // Pink
-  ];
+  static const List<Color> _crayonColors = kDrawingCrayonColors;
 
   final List<List<DrawnPoint>> _strokes = [];
   List<DrawnPoint>? _activeStroke;
 
-  int _selectedColorIndex = 3; // Sky Blue default
-  bool _rainbowMode = false;
+  late int _selectedColorIndex;
+  late bool _rainbowMode;
   double _rainbowHue = 0;
   bool _showGuide = true;
 
@@ -73,9 +69,23 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   late final AnimationController _confettiController;
 
+  void _applyDefaultColorFromSettings() {
+    if (widget.defaultDrawColorIndex == kRainbowDrawColorIndex) {
+      _rainbowMode = true;
+      _selectedColorIndex = 3;
+    } else {
+      _rainbowMode = false;
+      _selectedColorIndex = widget.defaultDrawColorIndex.clamp(
+        0,
+        _crayonColors.length - 1,
+      );
+    }
+  }
+
   @override
   void initState() {
     super.initState();
+    _applyDefaultColorFromSettings();
     _confettiController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1400),
@@ -85,9 +95,16 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
   @override
   void didUpdateWidget(covariant LetterTracingBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.defaultDrawColorIndex != widget.defaultDrawColorIndex) {
+      setState(_applyDefaultColorFromSettings);
+    }
     if (oldWidget.letter.id != widget.letter.id ||
         oldWidget.scriptMode != widget.scriptMode) {
       _clearBoard(rebuildMask: true);
+    } else if (oldWidget.bravoFillThreshold != widget.bravoFillThreshold) {
+      setState(() {
+        _evaluateCompletion(fingerLifted: _activeStroke == null);
+      });
     }
   }
 
@@ -364,9 +381,13 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       return;
     }
 
+    final minOverallFill = widget.bravoFillThreshold.clamp(0.50, 0.95);
+    final minComponentFill = (minOverallFill - 0.05).clamp(0.45, 0.92);
+    final minCheckpointFill = (minOverallFill - 0.17).clamp(0.35, 0.80);
+
     // 1. Overall visual glyph fill
     final overallFill = _coveredCells.length / _glyphMaskCells.length;
-    final overallProgress = (overallFill / _minOverallFill).clamp(0.0, 1.0);
+    final overallProgress = (overallFill / minOverallFill).clamp(0.0, 1.0);
 
     // 2. Per-connected-component fill (all detached parts of ה, ק, cursive א)
     double lowestCompProgress = 1.0;
@@ -377,10 +398,10 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
         if (_coveredCells.contains(c)) hit++;
       }
       final ratio = hit / comp.length;
-      if (ratio < _minComponentFill) {
+      if (ratio < minComponentFill) {
         allComponentsFilled = false;
       }
-      final prog = (ratio / _minComponentFill).clamp(0.0, 1.0);
+      final prog = (ratio / minComponentFill).clamp(0.0, 1.0);
       if (prog < lowestCompProgress) lowestCompProgress = prog;
     }
 
@@ -391,7 +412,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       for (final c in cp) {
         if (_coveredCells.contains(c)) hit++;
       }
-      if ((hit / cp.length) >= _minCheckpointFill) {
+      if ((hit / cp.length) >= minCheckpointFill) {
         passedCheckpoints++;
       }
     }
@@ -405,7 +426,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     final double lengthProgress =
         (_drawnLength / _minRequiredStrokeLength).clamp(0.0, 1.0);
 
-    final bool allCriteriaMet = overallFill >= _minOverallFill &&
+    final bool allCriteriaMet = overallFill >= minOverallFill &&
         allComponentsFilled &&
         allCheckpointsFilled &&
         _drawnLength >= _minRequiredStrokeLength;

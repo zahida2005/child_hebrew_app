@@ -27,6 +27,14 @@ flutter:
     - assets/audio/words/
     - assets/audio/syllables/
     - assets/audio/phrases/
+    - assets/audio_man/letters/
+    - assets/audio_man/words/
+    - assets/audio_man/syllables/
+    - assets/audio_man/phrases/
+    - assets/audio_child/letters/
+    - assets/audio_child/words/
+    - assets/audio_child/syllables/
+    - assets/audio_child/phrases/
 
   fonts:
     - family: HebrewPrint

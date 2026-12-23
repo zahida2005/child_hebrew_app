@@ -237,24 +237,30 @@ class _FindLetterGameScreenState extends State<FindLetterGameScreen> {
 
                   const SizedBox(height: 18),
 
-                  // 2x2 Big Choice Cards
+                  // Choice Cards (2x2 on phones/portrait, 4x1 row on wide landscape tablets)
                   Expanded(
-                    child: GridView.count(
-                      crossAxisCount: 2,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: 14,
-                      childAspectRatio: 1.05,
-                      children: [
-                        for (final option in _choices)
-                          _GameChoiceTile(
-                            letter: option,
-                            scriptMode: scriptMode,
-                            isCorrectReveal:
-                                _solvedRound && option.id == _target.id,
-                            isWrongShake: _wrongChoiceId == option.id,
-                            onTap: () => _onPickChoice(option),
-                          ),
-                      ],
+                    child: LayoutBuilder(
+                      builder: (context, constraints) {
+                        final isLandscapeWide = constraints.maxWidth >= 720 &&
+                            constraints.maxWidth > constraints.maxHeight;
+                        return GridView.count(
+                          crossAxisCount: isLandscapeWide ? 4 : 2,
+                          mainAxisSpacing: 14,
+                          crossAxisSpacing: 14,
+                          childAspectRatio: isLandscapeWide ? 0.92 : 1.05,
+                          children: [
+                            for (final option in _choices)
+                              _GameChoiceTile(
+                                letter: option,
+                                scriptMode: scriptMode,
+                                isCorrectReveal:
+                                    _solvedRound && option.id == _target.id,
+                                isWrongShake: _wrongChoiceId == option.id,
+                                onTap: () => _onPickChoice(option),
+                              ),
+                          ],
+                        );
+                      },
                     ),
                   ),
                 ],
