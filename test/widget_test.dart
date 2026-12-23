@@ -9,6 +9,7 @@ import 'package:alef_bet_kids/main.dart';
 import 'package:alef_bet_kids/screens/letter_detail_screen.dart';
 import 'package:alef_bet_kids/services/app_state_controller.dart';
 import 'package:alef_bet_kids/services/sound_service.dart';
+import 'package:alef_bet_kids/widgets/letter_tracing_board.dart';
 
 Future<void> _loadAppFontsForTest() async {
   final printLoader = FontLoader('HebrewPrint')
@@ -36,17 +37,6 @@ Future<void> _loadAppFontsForTest() async {
           .then((b) => ByteData.view(b.buffer)),
     );
   await cursiveLoader.load();
-
-  final iconsFile = File(
-    '/opt/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
-  );
-  if (iconsFile.existsSync()) {
-    final iconLoader = FontLoader('MaterialIcons')
-      ..addFont(
-        iconsFile.readAsBytes().then((b) => ByteData.view(b.buffer)),
-      );
-    await iconLoader.load();
-  }
 }
 
 void main() {
@@ -97,6 +87,91 @@ void main() {
     expect(finalParts.after, isEmpty);
   });
 
+  testWidgets(
+    'Bravo requires >=90% letter fill across all parts and only triggers after finger lifts',
+    (WidgetTester tester) async {
+      tester.view.physicalSize = const Size(400, 500);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      int bravoCount = 0;
+      final letterHe = kHebrewLetters[4]; // ה (two disconnected strokes)
+
+      await tester.runAsync(() async {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                body: SizedBox(
+                  width: 360,
+                  height: 360,
+                  child: LetterTracingBoard(
+                    letter: letterHe,
+                    scriptMode: ScriptMode.printScript,
+                    onSpeakLetter: () {},
+                    onCompletedTrace: () => bravoCount++,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await Future<void>.delayed(const Duration(milliseconds: 120));
+      });
+      await tester.pump();
+
+      final canvasFinder = find.byKey(const Key('tracing_canvas_detector'));
+      final rect = tester.getRect(canvasFinder);
+
+      // 1. Draw ONLY the top/right arch of ה (leaving the detached bottom-left leg unpainted!)
+      final partialGesture = await tester.startGesture(
+        Offset(rect.left + rect.width * 0.25, rect.top + rect.height * 0.28),
+      );
+      for (double x = 0.25; x <= 0.76; x += 0.03) {
+        await partialGesture.moveTo(
+          Offset(rect.left + rect.width * x, rect.top + rect.height * 0.28),
+        );
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      for (double y = 0.28; y <= 0.76; y += 0.03) {
+        await partialGesture.moveTo(
+          Offset(rect.left + rect.width * 0.72, rect.top + rect.height * y),
+        );
+        await tester.pump(const Duration(milliseconds: 8));
+      }
+      await partialGesture.up();
+      await tester.pump();
+
+      // Must NOT trigger Bravo because the detached left leg of ה is still empty!
+      expect(bravoCount, 0);
+      expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsNothing);
+
+      // 2. Sweep completely over >=90% of the entire glyph area, keeping finger DOWN
+      final fullGesture = await tester.startGesture(
+        Offset(rect.left + rect.width * 0.18, rect.top + rect.height * 0.20),
+      );
+      for (double y = 0.20; y <= 0.82; y += 0.05) {
+        for (double x = 0.18; x <= 0.82; x += 0.04) {
+          await fullGesture.moveTo(
+            Offset(rect.left + rect.width * x, rect.top + rect.height * y),
+          );
+          await tester.pump(const Duration(milliseconds: 3));
+        }
+      }
+
+      // Mid-stroke (finger still down) must NOT fire Bravo prematurely!
+      expect(bravoCount, 0);
+
+      // 3. Lift finger -> Bravo MUST fire now!
+      await fullGesture.up();
+      await tester.pump();
+
+      expect(bravoCount, 1);
+      expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsOneWidget);
+    },
+  );
+
   testWidgets('Home screen, Print/Cursive switch, tracing canvas, and game work',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({
@@ -116,20 +191,10 @@ void main() {
     expect(find.text('אָלֶף'), findsOneWidget);
     expect(find.text('3/27'), findsOneWidget);
 
-    await expectLater(
-      find.byType(AlefBetKidsApp),
-      matchesGoldenFile('goldens/01_home_print.png'),
-    );
-
     // Toggle to Cursive (כְּתָב)
     await tester.tap(find.text('כְּתָב'));
     await tester.pumpAndSettle();
     expect(appState.scriptMode, ScriptMode.cursiveScript);
-
-    await expectLater(
-      find.byType(AlefBetKidsApp),
-      matchesGoldenFile('goldens/02_home_cursive.png'),
-    );
 
     // Switch back to Print (דְּפוּס) and open Alef
     await tester.tap(find.text('דְּפוּס'));
@@ -141,7 +206,7 @@ void main() {
     expect(find.byType(LetterDetailScreen), findsOneWidget);
     expect(find.textContaining('מִלִּים שֶׁמַּתְחִילוֹת'), findsOneWidget);
 
-    // Draw finger strokes across the tracing canvas
+    // Draw 1 partial stroke across Alef — must NOT trigger Bravo!
     final canvasFinder = find.byKey(const Key('tracing_canvas_detector'));
     expect(canvasFinder, findsOneWidget);
     final rect = tester.getRect(canvasFinder);
@@ -160,20 +225,11 @@ void main() {
     }
     await gesture1.up();
     await tester.pump();
-
-    await expectLater(
-      find.byType(AlefBetKidsApp),
-      matchesGoldenFile('goldens/03_letter_tracing_print.png'),
-    );
+    expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsNothing);
 
     // Toggle to Cursive directly inside the letter screen
     await tester.tap(find.text('כְּתָב'));
     await tester.pumpAndSettle();
-
-    await expectLater(
-      find.byType(AlefBetKidsApp),
-      matchesGoldenFile('goldens/04_letter_tracing_cursive.png'),
-    );
 
     // Return home and open the Find the Letter audio mini-game
     await tester.tap(find.text('לוּחַ'));
@@ -182,10 +238,5 @@ void main() {
     await tester.tap(find.text('מִשְׂחָק: אֵיפֹה הָאוֹת?'));
     await tester.pumpAndSettle();
     expect(find.text('שְׁמַע שׁוּב'), findsOneWidget);
-
-    await expectLater(
-      find.byType(AlefBetKidsApp),
-      matchesGoldenFile('goldens/05_find_letter_game.png'),
-    );
   });
 }

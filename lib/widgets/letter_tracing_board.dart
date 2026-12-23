@@ -1,3 +1,4 @@
+import 'dart:collection';
 import 'dart:math';
 import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
@@ -35,8 +36,11 @@ class LetterTracingBoard extends StatefulWidget {
 
 class _LetterTracingBoardState extends State<LetterTracingBoard>
     with SingleTickerProviderStateMixin {
-  static const int _gridSize = 48;
-  static const double _targetCoverage = 0.60;
+  static const int _gridSize = 80;
+  static const int _tileDivisions = 10; // 10x10 spatial zones (8x8 cells each)
+  static const double _minOverallFill = 0.90;
+  static const double _minComponentFill = 0.88;
+  static const double _minCheckpointFill = 0.72;
 
   static const List<Color> _crayonColors = [
     Color(0xFFE53935), // Red
@@ -57,8 +61,14 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   Size _lastBoardSize = Size.zero;
   Set<int> _glyphMaskCells = <int>{};
+  List<Set<int>> _components = const [];
+  List<Set<int>> _checkpoints = const [];
+  double _minRequiredStrokeLength = 40.0;
+
   final Set<int> _coveredCells = <int>{};
+  double _drawnLength = 0.0;
   double _coverage = 0.0;
+  bool _readyToCelebrate = false;
   bool _celebratedThisRound = false;
 
   late final AnimationController _confettiController;
@@ -87,15 +97,25 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     super.dispose();
   }
 
+  double _brushWidthForBoard(Size size) {
+    if (size.width <= 0 || size.height <= 0) return 28.0;
+    final shortest = min(size.width, size.height);
+    return (shortest * 0.095).clamp(24.0, 44.0);
+  }
+
   void _clearBoard({bool rebuildMask = false}) {
     setState(() {
       _strokes.clear();
       _activeStroke = null;
       _coveredCells.clear();
+      _drawnLength = 0.0;
       _coverage = 0.0;
+      _readyToCelebrate = false;
       _celebratedThisRound = false;
       if (rebuildMask) {
         _glyphMaskCells = <int>{};
+        _components = const [];
+        _checkpoints = const [];
       }
     });
     if (rebuildMask && _lastBoardSize != Size.zero) {
@@ -158,18 +178,34 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
       final bytes = byteData.buffer.asUint8List();
       final Set<int> mask = <int>{};
+      int minX = _gridSize, maxX = 0, minY = _gridSize, maxY = 0;
+
       for (int y = 0; y < _gridSize; y++) {
         for (int x = 0; x < _gridSize; x++) {
           final alpha = bytes[(y * _gridSize + x) * 4 + 3];
-          if (alpha > 40) {
+          // Use solid glyph interior threshold so anti-aliased fringe is ignored
+          if (alpha >= 115) {
             mask.add(y * _gridSize + x);
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
           }
         }
       }
 
       if (mask.isNotEmpty) {
+        final components = _extractConnectedComponents(mask);
+        final checkpoints = _extractSpatialCheckpoints(mask);
+        final spanX = ((maxX - minX + 1) / _gridSize) * boardSize.width;
+        final spanY = ((maxY - minY + 1) / _gridSize) * boardSize.height;
+        final minStrokeLen = max(36.0, max(spanX, spanY) * 0.72);
+
         setState(() {
           _glyphMaskCells = mask;
+          _components = components;
+          _checkpoints = checkpoints;
+          _minRequiredStrokeLength = minStrokeLen;
           _recalculateCoverageFromStrokes();
         });
       }
@@ -178,13 +214,85 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     }
   }
 
+  /// Finds disconnected strokes of multi-part Hebrew letters (e.g., ה, ק, cursive א)
+  /// so every detached part must be filled before Bravo triggers.
+  static List<Set<int>> _extractConnectedComponents(Set<int> mask) {
+    final visited = <int>{};
+    final rawComponents = <Set<int>>[];
+
+    for (final start in mask) {
+      if (visited.contains(start)) continue;
+      final comp = <int>{};
+      final queue = Queue<int>()..add(start);
+      visited.add(start);
+
+      while (queue.isNotEmpty) {
+        final cell = queue.removeFirst();
+        comp.add(cell);
+        final cx = cell % _gridSize;
+        final cy = cell ~/ _gridSize;
+        for (int dy = -1; dy <= 1; dy++) {
+          for (int dx = -1; dx <= 1; dx++) {
+            if (dx == 0 && dy == 0) continue;
+            final nx = cx + dx;
+            final ny = cy + dy;
+            if (nx >= 0 && nx < _gridSize && ny >= 0 && ny < _gridSize) {
+              final neighbor = ny * _gridSize + nx;
+              if (mask.contains(neighbor) && visited.add(neighbor)) {
+                queue.add(neighbor);
+              }
+            }
+          }
+        }
+      }
+      if (comp.length >= 6) {
+        rawComponents.add(comp);
+      }
+    }
+    return rawComponents.isEmpty ? [mask] : rawComponents;
+  }
+
+  /// Partitions the glyph mask into 10x10 spatial checkpoint zones so every
+  /// branch, leg, prong, and extremity of a letter (e.g. arms/legs of א,
+  /// 3 prongs of ש, bottom tip of ו/ך/ן) must be painted.
+  static List<Set<int>> _extractSpatialCheckpoints(Set<int> mask) {
+    const int tileStep = _gridSize ~/ _tileDivisions; // 8 cells
+    final Map<int, Set<int>> buckets = {};
+
+    for (final cell in mask) {
+      final x = cell % _gridSize;
+      final y = cell ~/ _gridSize;
+      final tx = (x ~/ tileStep).clamp(0, _tileDivisions - 1);
+      final ty = (y ~/ tileStep).clamp(0, _tileDivisions - 1);
+      final key = ty * _tileDivisions + tx;
+      (buckets[key] ??= <int>{}).add(cell);
+    }
+
+    if (buckets.isEmpty) return [mask];
+    int largestTile = 0;
+    for (final b in buckets.values) {
+      if (b.length > largestTile) largestTile = b.length;
+    }
+    // Keep tiles that hold a meaningful piece of a stroke/tip, ignoring 1-4px grazing edges
+    final minCellsForCheckpoint = max(8, (largestTile * 0.22).round());
+    final filtered = buckets.values
+        .where((b) => b.length >= minCellsForCheckpoint)
+        .toList();
+    return filtered.isEmpty ? buckets.values.toList() : filtered;
+  }
+
   void _stampPointOnGrid(Offset localPos, Size boardSize, double brushWidth) {
-    if (boardSize.width <= 0 || boardSize.height <= 0) return;
+    if (_glyphMaskCells.isEmpty ||
+        boardSize.width <= 0 ||
+        boardSize.height <= 0) {
+      return;
+    }
     final gx = (localPos.dx / boardSize.width) * _gridSize;
     final gy = (localPos.dy / boardSize.height) * _gridSize;
-    // Forgiving radius for young children's fingers
-    final rx = max(1.8, (brushWidth * 0.85 / boardSize.width) * _gridSize);
-    final ry = max(1.8, (brushWidth * 0.85 / boardSize.height) * _gridSize);
+    // Exact 1:1 visual brush radius (brushWidth / 2) — no artificial inflation!
+    final rx = ((brushWidth * 0.50) / boardSize.width) * _gridSize;
+    final ry = ((brushWidth * 0.50) / boardSize.height) * _gridSize;
+    if (rx <= 0 || ry <= 0) return;
 
     final minX = max(0, (gx - rx).floor());
     final maxX = min(_gridSize - 1, (gx + rx).ceil());
@@ -195,7 +303,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
       for (int x = minX; x <= maxX; x++) {
         final dx = (x + 0.5 - gx) / rx;
         final dy = (y + 0.5 - gy) / ry;
-        if (dx * dx + dy * dy <= 1.15) {
+        if (dx * dx + dy * dy <= 1.0) {
           final cell = y * _gridSize + x;
           if (_glyphMaskCells.contains(cell)) {
             _coveredCells.add(cell);
@@ -212,7 +320,8 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
     double brushWidth,
   ) {
     final dist = (b - a).distance;
-    final steps = max(1, (dist / 6.0).ceil());
+    _drawnLength += dist;
+    final steps = max(1, (dist / 4.0).ceil());
     for (int i = 0; i <= steps; i++) {
       final t = i / steps;
       _stampPointOnGrid(Offset.lerp(a, b, t)!, boardSize, brushWidth);
@@ -221,8 +330,10 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   void _recalculateCoverageFromStrokes() {
     _coveredCells.clear();
+    _drawnLength = 0.0;
     if (_glyphMaskCells.isEmpty || _lastBoardSize == Size.zero) {
       _coverage = 0.0;
+      _readyToCelebrate = false;
       return;
     }
     for (final stroke in _strokes) {
@@ -243,24 +354,73 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
         }
       }
     }
-    _updateCoverageRatio();
+    _evaluateCompletion(fingerLifted: _activeStroke == null);
   }
 
-  void _updateCoverageRatio() {
+  void _evaluateCompletion({required bool fingerLifted}) {
     if (_glyphMaskCells.isEmpty) {
-      // Fallback approximation if raster mask hasn't resolved yet
-      int totalPts = 0;
-      for (final s in _strokes) {
-        totalPts += s.length;
-      }
-      totalPts += _activeStroke?.length ?? 0;
-      _coverage = (totalPts / 55.0).clamp(0.0, 1.0);
-    } else {
-      final raw = _coveredCells.length / _glyphMaskCells.length;
-      _coverage = (raw / _targetCoverage).clamp(0.0, 1.0);
+      _coverage = 0.0;
+      _readyToCelebrate = false;
+      return;
     }
 
-    if (!_celebratedThisRound && _coverage >= 1.0) {
+    // 1. Overall visual glyph fill
+    final overallFill = _coveredCells.length / _glyphMaskCells.length;
+    final overallProgress = (overallFill / _minOverallFill).clamp(0.0, 1.0);
+
+    // 2. Per-connected-component fill (all detached parts of ה, ק, cursive א)
+    double lowestCompProgress = 1.0;
+    bool allComponentsFilled = true;
+    for (final comp in _components) {
+      int hit = 0;
+      for (final c in comp) {
+        if (_coveredCells.contains(c)) hit++;
+      }
+      final ratio = hit / comp.length;
+      if (ratio < _minComponentFill) {
+        allComponentsFilled = false;
+      }
+      final prog = (ratio / _minComponentFill).clamp(0.0, 1.0);
+      if (prog < lowestCompProgress) lowestCompProgress = prog;
+    }
+
+    // 3. Spatial checkpoint zones (every arm, leg, prong, top & bottom tip)
+    int passedCheckpoints = 0;
+    for (final cp in _checkpoints) {
+      int hit = 0;
+      for (final c in cp) {
+        if (_coveredCells.contains(c)) hit++;
+      }
+      if ((hit / cp.length) >= _minCheckpointFill) {
+        passedCheckpoints++;
+      }
+    }
+    final bool allCheckpointsFilled =
+        _checkpoints.isNotEmpty && passedCheckpoints == _checkpoints.length;
+    final double checkpointProgress = _checkpoints.isEmpty
+        ? 1.0
+        : passedCheckpoints / _checkpoints.length;
+
+    // 4. Stroke travel length check (prevents a single tap on small letters like י)
+    final double lengthProgress =
+        (_drawnLength / _minRequiredStrokeLength).clamp(0.0, 1.0);
+
+    final bool allCriteriaMet = overallFill >= _minOverallFill &&
+        allComponentsFilled &&
+        allCheckpointsFilled &&
+        _drawnLength >= _minRequiredStrokeLength;
+
+    _readyToCelebrate = allCriteriaMet;
+
+    // Honest progress bar reflecting whichever part is still missing
+    final rawProgress = min(
+      min(overallProgress, lowestCompProgress),
+      min(checkpointProgress, lengthProgress),
+    );
+    _coverage = allCriteriaMet ? 1.0 : min(0.95, rawProgress);
+
+    // Only trigger Bravo celebration AFTER the child lifts their finger!
+    if (fingerLifted && !_celebratedThisRound && _readyToCelebrate) {
       _triggerCelebration();
     }
   }
@@ -303,8 +463,6 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
 
   @override
   Widget build(BuildContext context) {
-    final brushWidth = 22.0;
-
     return Column(
       children: [
         // Drawing Canvas Card
@@ -335,6 +493,8 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                     constraints.maxWidth,
                     constraints.maxHeight,
                   );
+                  final brushWidth = _brushWidthForBoard(boardSize);
+
                   if (boardSize != _lastBoardSize &&
                       boardSize.width > 10 &&
                       boardSize.height > 10) {
@@ -365,7 +525,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 boardSize,
                                 brushWidth,
                               );
-                              _updateCoverageRatio();
+                              _evaluateCompletion(fingerLifted: false);
                             });
                           },
                           onPanUpdate: (details) {
@@ -384,11 +544,20 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 boardSize,
                                 brushWidth,
                               );
-                              _updateCoverageRatio();
+                              _evaluateCompletion(fingerLifted: false);
                             });
                           },
                           onPanEnd: (_) {
-                            _activeStroke = null;
+                            setState(() {
+                              _activeStroke = null;
+                              _evaluateCompletion(fingerLifted: true);
+                            });
+                          },
+                          onPanCancel: () {
+                            setState(() {
+                              _activeStroke = null;
+                              _evaluateCompletion(fingerLifted: true);
+                            });
                           },
                           child: CustomPaint(
                             painter: _TracingBoardPainter(
@@ -439,7 +608,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 Text(
                                   _celebratedThisRound
                                       ? 'כָּל הַכָּבוֹד! ⭐'
-                                      : 'כִּתְבוּ בָּאֶצְבַּע!',
+                                      : 'מַלְּאוּ אֶת כָּל הָאוֹת!',
                                   style: TextStyle(
                                     fontFamily: 'HebrewPrint',
                                     fontWeight: FontWeight.w700,
@@ -451,7 +620,7 @@ class _LetterTracingBoardState extends State<LetterTracingBoard>
                                 ),
                                 const SizedBox(width: 8),
                                 SizedBox(
-                                  width: 44,
+                                  width: 48,
                                   height: 8,
                                   child: ClipRRect(
                                     borderRadius: BorderRadius.circular(6),
@@ -766,7 +935,11 @@ class _TracingBoardPainter extends CustomPainter {
     final midRule = size.height * 0.50;
     final bottomRule = size.height * 0.80;
 
-    canvas.drawLine(Offset(18, topRule), Offset(size.width - 18, topRule), linePaint);
+    canvas.drawLine(
+      Offset(18, topRule),
+      Offset(size.width - 18, topRule),
+      linePaint,
+    );
     canvas.drawLine(
       Offset(18, bottomRule),
       Offset(size.width - 18, bottomRule),
@@ -787,7 +960,7 @@ class _TracingBoardPainter extends CustomPainter {
         size: size,
         letter: letter,
         scriptMode: scriptMode,
-        color: accentColor.withValues(alpha: 0.17),
+        color: accentColor.withValues(alpha: 0.23),
       );
     }
 
@@ -813,6 +986,18 @@ class _TracingBoardPainter extends CustomPainter {
           canvas.drawLine(prev.point, curr.point, segPaint);
         }
       }
+    }
+
+    // Faint ghost overlay of the letter boundary on top of strokes so the child
+    // can still see any unfilled branches/edges clearly while coloring!
+    if (showGuide && strokes.isNotEmpty) {
+      _LetterTracingBoardState._paintGuideGlyph(
+        canvas: canvas,
+        size: size,
+        letter: letter,
+        scriptMode: scriptMode,
+        color: accentColor.withValues(alpha: 0.08),
+      );
     }
   }
 
@@ -843,7 +1028,10 @@ class _ConfettiStarsPainter extends CustomPainter {
 
     for (int i = 0; i < 18; i++) {
       final angle = (i / 18.0) * 2 * pi + progress * 0.8;
-      final ring = (i.isEven ? 1.0 : 0.68) * maxRadius * Curves.easeOut.transform(progress);
+      final ring =
+          (i.isEven ? 1.0 : 0.68) *
+          maxRadius *
+          Curves.easeOut.transform(progress);
       final pos = center + Offset(cos(angle) * ring, sin(angle) * ring);
       final paint = Paint()
         ..color = _starColors[i % _starColors.length].withValues(alpha: opacity)
