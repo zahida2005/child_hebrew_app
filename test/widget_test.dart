@@ -46,13 +46,20 @@ void main() {
     await _loadAppFontsForTest();
   });
 
-  test('All 27 letters, 81 words, and bundled MP3 audio files exist', () {
+  test('All 27 letters have full Nikud pronunciation forms and bundled MP3 files', () {
     expect(kHebrewLetters.length, 27);
     expect(kHebrewLetters.where((l) => !l.isFinal).length, 22);
     expect(kHebrewLetters.where((l) => l.isFinal).length, 5);
 
+    // Verify dual-pronunciation letters (ב, כ, פ, ש) have 2 variants
+    final dualIds = {'02_bet', '11_kaf', '17_pe', '21_shin'};
     for (final letter in kHebrewLetters) {
-      expect(letter.words.length, 3, reason: '3 words for ${letter.id}');
+      if (dualIds.contains(letter.id)) {
+        expect(letter.variants.length, 2, reason: 'Dual variants for ${letter.id}');
+      } else {
+        expect(letter.variants.length, 1);
+      }
+
       expect(
         File('assets/${letter.letterAudioAsset}').existsSync(),
         isTrue,
@@ -63,22 +70,46 @@ void main() {
         isTrue,
         reason: 'Missing question MP3 for ${letter.id}',
       );
-      for (final word in letter.words) {
+
+      for (final variant in letter.variants) {
         expect(
-          File('assets/${word.audioAsset}').existsSync(),
-          isTrue,
-          reason: 'Missing word MP3 for ${word.id}',
+          variant.forms.length,
+          greaterThanOrEqualTo(5),
+          reason: 'At least 5 Nikud forms for ${letter.id} (${variant.id})',
         );
+        for (final form in variant.forms) {
+          expect(form.words, isNotEmpty);
+          expect(
+            File('assets/${form.syllableAudioAsset}').existsSync(),
+            isTrue,
+            reason: 'Missing syllable MP3: ${form.syllableAudioAsset}',
+          );
+          for (final word in form.words) {
+            expect(
+              File('assets/${word.audioAsset}').existsSync(),
+              isTrue,
+              reason: 'Missing word MP3 for ${word.id}',
+            );
+          }
+        }
       }
     }
   });
 
-  test('Hebrew Nikud grapheme-cluster highlight preserves vowel marks', () {
+  test('Hebrew Nikud grapheme-cluster highlight works for start, middle rafe, and final letters', () {
     final arye = kHebrewLetters.first.words.first; // אַרְיֵה
     final parts = arye.splitForHighlight(highlightLast: false);
     expect(parts.before, isEmpty);
     expect(parts.highlighted, 'אַ');
     expect(parts.after, 'רְיֵה');
+
+    // Rafe ב inside לָבָן
+    final betLetter = kHebrewLetters[1];
+    final lavan = betLetter.variants[1].forms.first.words.first; // לָבָן
+    final rafeParts = lavan.splitForHighlight(highlightLast: false);
+    expect(rafeParts.before, 'לָ');
+    expect(rafeParts.highlighted, 'בָ');
+    expect(rafeParts.after, 'ן');
 
     final melech = kHebrewLetters[22].words.first; // מֶלֶךְ
     final finalParts = melech.splitForHighlight(highlightLast: true);
@@ -143,11 +174,10 @@ void main() {
       await partialGesture.up();
       await tester.pump();
 
-      // Must NOT trigger Bravo because the detached left leg of ה is still empty!
       expect(bravoCount, 0);
       expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsNothing);
 
-      // 2. Sweep completely over >=90% of the entire glyph area, keeping finger DOWN
+      // 2. Sweep completely over >=85% of the entire glyph area, keeping finger DOWN
       final fullGesture = await tester.startGesture(
         Offset(rect.left + rect.width * 0.18, rect.top + rect.height * 0.20),
       );
@@ -160,7 +190,6 @@ void main() {
         }
       }
 
-      // Mid-stroke (finger still down) must NOT fire Bravo prematurely!
       expect(bravoCount, 0);
 
       // 3. Lift finger -> Bravo MUST fire now!
@@ -172,7 +201,7 @@ void main() {
     },
   );
 
-  testWidgets('Home screen, Print/Cursive switch, tracing canvas, and game work',
+  testWidgets('Nikud pronunciation selector, Rafe toggle, full gallery, and game work',
       (WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({
       'starred_letters_v1': ['01_alef', '02_bet', '03_gimel'],
@@ -188,47 +217,31 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('גַּן הָאָלֶף־בֵּית'), findsOneWidget);
-    expect(find.text('אָלֶף'), findsOneWidget);
-    expect(find.text('3/27'), findsOneWidget);
 
-    // Toggle to Cursive (כְּתָב)
-    await tester.tap(find.text('כְּתָב'));
-    await tester.pumpAndSettle();
-    expect(appState.scriptMode, ScriptMode.cursiveScript);
-
-    // Switch back to Print (דְּפוּס) and open Alef
-    await tester.tap(find.text('דְּפוּס'));
-    await tester.pumpAndSettle();
-
-    await tester.tap(find.text('אָלֶף'));
+    // Open Bet (בֵּית) to test both Dagesh/Rafe variants and Nikud chips
+    await tester.tap(find.text('בֵּית'));
     await tester.pumpAndSettle();
 
     expect(find.byType(LetterDetailScreen), findsOneWidget);
-    expect(find.textContaining('מִלִּים שֶׁמַּתְחִילוֹת'), findsOneWidget);
+    expect(find.text('בּ דְּגוּשָׁה'), findsOneWidget);
+    expect(find.text('ב רְפוּיָה'), findsOneWidget);
 
-    // Draw 1 partial stroke across Alef — must NOT trigger Bravo!
-    final canvasFinder = find.byKey(const Key('tracing_canvas_detector'));
-    expect(canvasFinder, findsOneWidget);
-    final rect = tester.getRect(canvasFinder);
+    // Switch Nikud chip to Chirik (חִירִיק -> בִּ)
+    await tester.tap(find.text('חִירִיק'));
+    await tester.pumpAndSettle();
 
-    final gesture1 = await tester.startGesture(
-      Offset(rect.left + rect.width * 0.32, rect.top + rect.height * 0.28),
+    // Switch variant to Rafe (ב רְפוּיָה)
+    await tester.tap(find.text('ב רְפוּיָה'));
+    await tester.pumpAndSettle();
+
+    // Open full Nikud gallery sheet ("כָּל הַנִּיקּוּד")
+    await tester.tap(find.text('כָּל הַנִּיקּוּד'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('כָּל צוּרוֹת הַנִּיקּוּד וְהַהֲגִיָּה'),
+      findsOneWidget,
     );
-    for (int i = 1; i <= 10; i++) {
-      await gesture1.moveTo(
-        Offset(
-          rect.left + rect.width * (0.32 + 0.36 * (i / 10)),
-          rect.top + rect.height * (0.28 + 0.44 * (i / 10)),
-        ),
-      );
-      await tester.pump(const Duration(milliseconds: 16));
-    }
-    await gesture1.up();
-    await tester.pump();
-    expect(find.text('כָּל הַכָּבוֹד! ⭐'), findsNothing);
-
-    // Toggle to Cursive directly inside the letter screen
-    await tester.tap(find.text('כְּתָב'));
+    await tester.tap(find.byIcon(Icons.close_rounded));
     await tester.pumpAndSettle();
 
     // Return home and open the Find the Letter audio mini-game

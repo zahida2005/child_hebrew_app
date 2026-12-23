@@ -214,6 +214,8 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                                       scriptMode: scriptMode,
                                       onTapWord: (w) =>
                                           SoundService.instance.playWord(w),
+                                      onTapSyllable: (f) =>
+                                          SoundService.instance.playSyllable(f),
                                     ),
                                     _BottomNavRow(
                                       accentColor: letter.accentColor,
@@ -249,6 +251,8 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
                               scriptMode: scriptMode,
                               onTapWord: (w) =>
                                   SoundService.instance.playWord(w),
+                              onTapSyllable: (f) =>
+                                  SoundService.instance.playSyllable(f),
                             ),
                             const SizedBox(height: 10),
                             _BottomNavRow(

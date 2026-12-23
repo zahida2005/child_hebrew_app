@@ -46,6 +46,9 @@ class SoundService {
   Future<void> playLetter(HebrewLetter letter) =>
       _playAsset(letter.letterAudioAsset);
 
+  Future<void> playSyllable(NikudForm form) =>
+      _playAsset(form.syllableAudioAsset);
+
   Future<void> playWord(HebrewWord word) => _playAsset(word.audioAsset);
 
   Future<void> playWhereQuestion(HebrewLetter letter) =>
